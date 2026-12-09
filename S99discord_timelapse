@@ -8,33 +8,18 @@ start() {
     return 0
   fi
   echo "Starting discord_timelapse..."
-  if command -v setsid >/dev/null 2>&1; then
-    setsid /bin/sh "$DAEMON" >> "$LOG_FILE" 2>&1 < /dev/null &
-  else
-    nohup /bin/sh "$DAEMON" >> "$LOG_FILE" 2>&1 < /dev/null &
-  fi
+  nohup /bin/sh "$DAEMON" >> "$LOG_FILE" 2>&1 < /dev/null &
 }
 
 stop() {
   echo "Stopping discord_timelapse..."
-  pkill -f "$DAEMON" >/dev/null 2>&1
+  pkill -f "$DAEMON" >/dev/null 2>&1 || true
 }
 
 case "$1" in
-  start)
-    start
-    ;;
-  stop)
-    stop
-    ;;
-  restart)
-    stop
-    sleep 1
-    start
-    ;;
-  *)
-    echo "Usage: $0 {start|stop|restart}"
-    exit 1
-    ;;
+  start) start ;;
+  stop) stop ;;
+  restart) stop; sleep 1; start ;;
+  *) echo "Usage: $0 {start|stop|restart}"; exit 1 ;;
 esac
 exit 0

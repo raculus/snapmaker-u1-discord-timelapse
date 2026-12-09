@@ -1,7 +1,8 @@
 #!/bin/sh
+trap '' HUP
+
 CONF_PATH="/oem/printer_data/config/extended/discord_timelapse.conf"
 
-# Default settings
 WATCH_DIR="/oem/printer_data/camera"
 FALLBACK_CONF_FILE="/oem/printer_data/config/extended/moonraker/discord_notifier.cfg"
 KLIPPY_LOG="/oem/printer_data/logs/klippylogs/klippy.log"
@@ -38,7 +39,7 @@ format_message() {
 }
 
 json_escape() {
-  printf '%s' "$1" | tr -d '' | sed 's/\/\\/g; s/"/\"/g' | awk '{ if (NR > 1) printf "\n"; printf "%s", $0 }'
+  printf '%s' "$1" | tr -d '\r' | sed 's/\\/\\\\/g; s/"/\\"/g' | awk '{ if (NR > 1) printf "\\n"; printf "%s", $0 }'
 }
 
 init_log_offsets() {
@@ -165,16 +166,16 @@ send_latest_timelapse() {
   if [ -n "$WEBHOOK_URL" ]; then
     if [ "$CURR_SIZE" -le "$MAX_UPLOAD_BYTES" ]; then
       MSG=$(json_escape "$(format_message "$MSG_NORMAL" "$FILE_NAME")")
-      curl -s -F "payload_json={"content":"$MSG"}" -F "file=@$LATEST_FILE" "$WEBHOOK_URL" > /dev/null
+      curl -s -F "payload_json={\"content\":\"$MSG\"}" -F "file=@$LATEST_FILE" "$WEBHOOK_URL" > /dev/null
     else
       COMP_FILE=$(compress_for_discord "$LATEST_FILE")
       if [ -n "$COMP_FILE" ] && [ -f "$COMP_FILE" ]; then
         MSG=$(json_escape "$(format_message "$MSG_COMPRESSED" "$FILE_NAME")")
-        curl -s -F "payload_json={"content":"$MSG"}" -F "file=@$COMP_FILE" "$WEBHOOK_URL" > /dev/null
+        curl -s -F "payload_json={\"content\":\"$MSG\"}" -F "file=@$COMP_FILE" "$WEBHOOK_URL" > /dev/null
         rm -f "$COMP_FILE"
       else
         MSG=$(json_escape "$(format_message "$MSG_OVERSIZE_FAIL" "$FILE_NAME")")
-        curl -s -H "Content-Type: application/json" -d "{"content":"$MSG"}" "$WEBHOOK_URL" > /dev/null
+        curl -s -H "Content-Type: application/json" -d "{\"content\":\"$MSG\"}" "$WEBHOOK_URL" > /dev/null
       fi
     fi
   fi
