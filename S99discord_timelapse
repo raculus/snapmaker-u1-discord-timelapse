@@ -1,0 +1,36 @@
+#!/bin/sh
+DAEMON="/userdata/discord_timelapse.sh"
+LOG_FILE="/tmp/discord_timelapse.log"
+
+start() {
+  if pgrep -f "$DAEMON" >/dev/null 2>&1; then
+    echo "discord_timelapse already running"
+    return 0
+  fi
+  echo "Starting discord_timelapse..."
+  nohup /bin/sh "$DAEMON" >> "$LOG_FILE" 2>&1 &
+}
+
+stop() {
+  echo "Stopping discord_timelapse..."
+  pkill -f "$DAEMON" >/dev/null 2>&1
+}
+
+case "$1" in
+  start)
+    start
+    ;;
+  stop)
+    stop
+    ;;
+  restart)
+    stop
+    sleep 1
+    start
+    ;;
+  *)
+    echo "Usage: $0 {start|stop|restart}"
+    exit 1
+    ;;
+esac
+exit 0
