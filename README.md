@@ -40,7 +40,7 @@ Open **Fluidd -> Configuration -> `extended/discord_timelapse.conf`** (or edit `
 
 | Variable | Default | Description |
 | :--- | :--- | :--- |
-| `WEBHOOK_URL` | `""` | Discord webhook URL (`[https://discord.com/api/webhooks/](https://discord.com/api/webhooks/)...`). Leave empty to fall back to `FALLBACK_CONF_FILE`. |
+| `WEBHOOK_URL` | `""` | Discord webhook URL (`https://discord.com/api/webhooks/...`). Leave empty to fall back to `FALLBACK_CONF_FILE`. |
 | `WATCH_DIR` | `"/oem/printer_data/camera"` | Directory where camera timelapse `.mp4` files are stored. |
 | `FALLBACK_CONF_FILE` | `"/oem/printer_data/config/extended/moonraker/discord_notifier.cfg"` | Fallback Moonraker config checked for `url: discord://...`. |
 | `MAX_UPLOAD_BYTES` | `20971520` | Maximum upload size in bytes before compression (`20MB`). |

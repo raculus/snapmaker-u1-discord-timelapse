@@ -34,24 +34,11 @@ load_config() {
 }
 
 format_message() {
-  TEMPLATE="$1"
-  FNAME="$2"
-  printf '%s
-' "$TEMPLATE" | awk -v fname="$FNAME" '{
-    gsub(/\{filename\}/, fname);
-    print;
-  }'
+  printf '%s' "$1" | sed "s|{filename}|$2|g"
 }
 
 json_escape() {
-  printf '%s' "$1" | awk '{
-    gsub(/\/, "\\");
-    gsub(/"/, "\"");
-    gsub(//, "");
-    gsub(/
-/, "\n");
-    print;
-  }'
+  printf '%s' "$1" | tr -d '' | sed 's/\/\\/g; s/"/\"/g' | awk '{ if (NR > 1) printf "\n"; printf "%s", $0 }'
 }
 
 init_log_offsets() {
