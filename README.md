@@ -1,4 +1,6 @@
 # Snapmaker U1 Discord Timelapse Uploader
+<img width="623" height="369" alt="image" src="https://github.com/user-attachments/assets/e698c561-1caa-4993-be90-2d023972e0dc" />
+
 
 Lightweight POSIX `sh` background daemon for **Snapmaker U1 Extended Firmware (Buildroot)** that uploads the newest camera timelapse `.mp4` to a Discord webhook whenever the `SEND_TIMELAPSE` G-code macro runs.
 
