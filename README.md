@@ -1,4 +1,6 @@
 # Snapmaker U1 Discord Timelapse Uploader
+<img width="623" height="369" alt="image" src="https://github.com/user-attachments/assets/e698c561-1caa-4993-be90-2d023972e0dc" />
+
 
 Automatically uploads rendered timelapse videos (`.mp4`) from a **Snapmaker U1** running **Snapmaker U1 Extended Firmware** (`@paxx12`) to a Discord channel via Webhook when triggered by the `SEND_TIMELAPSE` Klipper macro.
 
