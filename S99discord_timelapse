@@ -8,7 +8,11 @@ start() {
     return 0
   fi
   echo "Starting discord_timelapse..."
-  nohup /bin/sh "$DAEMON" >> "$LOG_FILE" 2>&1 < /dev/null &
+  if command -v setsid >/dev/null 2>&1; then
+    setsid /bin/sh "$DAEMON" >> "$LOG_FILE" 2>&1 < /dev/null &
+  else
+    nohup /bin/sh "$DAEMON" >> "$LOG_FILE" 2>&1 < /dev/null &
+  fi
 }
 
 stop() {

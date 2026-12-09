@@ -23,13 +23,19 @@ OFFSET_KLIPPY="/tmp/discord_timelapse_klippy.pos"
 OFFSET_MOONRAKER="/tmp/discord_timelapse_moonraker.pos"
 OFFSET_GUI="/tmp/discord_timelapse_gui.pos"
 
+log_msg() {
+  printf '%s %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1"
+}
+
 load_config() {
   if [ -f "$CONF_PATH" ]; then
     . "$CONF_PATH"
   fi
 
+  WEBHOOK_URL=$(printf '%s' "$WEBHOOK_URL" | tr -d '\r\n')
+
   if [ -z "$WEBHOOK_URL" ] && [ -n "$FALLBACK_CONF_FILE" ] && [ -f "$FALLBACK_CONF_FILE" ]; then
-    RAW=$(grep -m 1 "^url:" "$FALLBACK_CONF_FILE" | awk '{print $2}' | cut -d'?' -f1)
+    RAW=$(grep -m 1 "^url:" "$FALLBACK_CONF_FILE" | awk '{print $2}' | cut -d'?' -f1 | tr -d '\r\n')
     WEBHOOK_URL=$(echo "$RAW" | sed 's|^discord://|https://discord.com/api/webhooks/|')
   fi
 }
@@ -104,7 +110,7 @@ compress_for_discord() {
   ffmpeg -y -i "$SRC_MP4" -vf "scale='min(1280,iw)':-2" -c:v libx264 -preset veryfast -b:v "${VKBPS}k" -maxrate "${VKBPS}k" -bufsize "${BUFSIZE}k" -an -movflags +faststart "$OUT_MP4" >/dev/null 2>&1 || return 1
 
   [ -f "$OUT_MP4" ] || return 1
-  COMP_SIZE=$(stat -c%s "$OUT_MP4" 2>/dev/null || echo 0)
+  COMP_SIZE=$(wc -c < "$OUT_MP4" 2>/dev/null || echo 0)
   if [ "$COMP_SIZE" -gt 0 ] && [ "$COMP_SIZE" -le "$MAX_UPLOAD_BYTES" ]; then
     echo "$OUT_MP4"
     return 0
@@ -112,6 +118,26 @@ compress_for_discord() {
 
   rm -f "$OUT_MP4"
   return 1
+}
+
+remove_timelapse_entry() {
+  ENTRY_MP4="$1"
+  [ -n "$ENTRY_MP4" ] || return 0
+  BASE="${ENTRY_MP4%.mp4}"
+
+  if [ -L "$ENTRY_MP4" ]; then
+    REAL_MP4=$(readlink -f "$ENTRY_MP4" 2>/dev/null || readlink "$ENTRY_MP4" 2>/dev/null)
+    if [ -n "$REAL_MP4" ]; then
+      REAL_DIR=$(dirname "$REAL_MP4")
+      case "$REAL_DIR" in
+        /userdata/.tmp_timelapse/*)
+          rm -rf "$REAL_DIR"
+          ;;
+      esac
+    fi
+  fi
+
+  rm -f "${BASE}.mp4" "${BASE}.jpg" "${BASE}_cover.jpg"
 }
 
 cleanup_old_timelapses() {
@@ -123,8 +149,7 @@ cleanup_old_timelapses() {
 
     OLDEST=$(ls -tr "$WATCH_DIR"/*.mp4 2>/dev/null | head -n 1)
     [ -z "$OLDEST" ] && break
-    BASE="${OLDEST%.mp4}"
-    rm -f "${BASE}.mp4" "${BASE}.jpg" "${BASE}_cover.jpg"
+    remove_timelapse_entry "$OLDEST"
   done
 
   while true; do
@@ -133,27 +158,30 @@ cleanup_old_timelapses() {
 
     OLDEST=$(ls -tr "$WATCH_DIR"/*.mp4 2>/dev/null | head -n 1)
     [ -z "$OLDEST" ] && break
-    BASE="${OLDEST%.mp4}"
-    rm -f "${BASE}.mp4" "${BASE}.jpg" "${BASE}_cover.jpg"
+    remove_timelapse_entry "$OLDEST"
   done
   return 0
 }
 
 send_latest_timelapse() {
+  log_msg "Trigger detected"
   LATEST_FILE=""
   WAITED=0
   while [ "$WAITED" -le 30 ]; do
     LATEST_FILE=$(ls -t "$WATCH_DIR"/*.mp4 2>/dev/null | head -n 1)
-    [ -n "$LATEST_FILE" ] && [ -f "$LATEST_FILE" ] && break
+    [ -n "$LATEST_FILE" ] && [ -e "$LATEST_FILE" ] && break
     sleep 2
     WAITED=$((WAITED + 2))
   done
 
-  [ -n "$LATEST_FILE" ] && [ -f "$LATEST_FILE" ] || return 0
+  if [ -z "$LATEST_FILE" ] || [ ! -e "$LATEST_FILE" ]; then
+    log_msg "No mp4 found in $WATCH_DIR"
+    return 0
+  fi
 
   PREV_SIZE=0
   while true; do
-    CURR_SIZE=$(stat -c%s "$LATEST_FILE" 2>/dev/null || echo 0)
+    CURR_SIZE=$(wc -c < "$LATEST_FILE" 2>/dev/null || echo 0)
     if [ "$CURR_SIZE" -gt 0 ] && [ "$CURR_SIZE" -eq "$PREV_SIZE" ]; then
       break
     fi
@@ -162,22 +190,28 @@ send_latest_timelapse() {
   done
 
   FILE_NAME=$(basename "$LATEST_FILE")
+  log_msg "Uploading $FILE_NAME ($CURR_SIZE bytes)"
 
   if [ -n "$WEBHOOK_URL" ]; then
     if [ "$CURR_SIZE" -le "$MAX_UPLOAD_BYTES" ]; then
       MSG=$(json_escape "$(format_message "$MSG_NORMAL" "$FILE_NAME")")
-      curl -s -F "payload_json={\"content\":\"$MSG\"}" -F "file=@$LATEST_FILE" "$WEBHOOK_URL" > /dev/null
+      HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 10 --max-time 120 -F "payload_json={\"content\":\"$MSG\"}" -F "file=@$LATEST_FILE" "$WEBHOOK_URL")
+      log_msg "Discord response: HTTP $HTTP_CODE"
     else
       COMP_FILE=$(compress_for_discord "$LATEST_FILE")
       if [ -n "$COMP_FILE" ] && [ -f "$COMP_FILE" ]; then
         MSG=$(json_escape "$(format_message "$MSG_COMPRESSED" "$FILE_NAME")")
-        curl -s -F "payload_json={\"content\":\"$MSG\"}" -F "file=@$COMP_FILE" "$WEBHOOK_URL" > /dev/null
+        HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 10 --max-time 120 -F "payload_json={\"content\":\"$MSG\"}" -F "file=@$COMP_FILE" "$WEBHOOK_URL")
+        log_msg "Discord compressed response: HTTP $HTTP_CODE"
         rm -f "$COMP_FILE"
       else
         MSG=$(json_escape "$(format_message "$MSG_OVERSIZE_FAIL" "$FILE_NAME")")
-        curl -s -H "Content-Type: application/json" -d "{\"content\":\"$MSG\"}" "$WEBHOOK_URL" > /dev/null
+        HTTP_CODE=$(curl -s -o /dev/null -w "%{http_code}" --connect-timeout 10 --max-time 30 -H "Content-Type: application/json" -d "{\"content\":\"$MSG\"}" "$WEBHOOK_URL")
+        log_msg "Discord oversize notice response: HTTP $HTTP_CODE"
       fi
     fi
+  else
+    log_msg "WEBHOOK_URL is empty"
   fi
 
   cleanup_old_timelapses
@@ -185,6 +219,7 @@ send_latest_timelapse() {
 
 rm -f /tmp/discord_timelapse_known.txt /tmp/discord_timelapse_sent.txt /tmp/discord_timelapse_curr.txt
 : > /tmp/discord_timelapse.log
+log_msg "Daemon started (PID $$)"
 load_config
 init_log_offsets
 

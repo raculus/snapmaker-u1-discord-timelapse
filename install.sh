@@ -19,8 +19,7 @@ UNINSTALL_DST="/userdata/uninstall_discord_timelapse.sh"
 INIT_DST="/etc/init.d/S99discord_timelapse"
 
 if [ "$(id -u)" -ne 0 ]; then
-  echo "Root privileges are required to install /etc/init.d/S99discord_timelapse."
-  echo "Please switch to root with 'su' (sudo is not used on this system) and run again."
+  echo "Root privileges are required. Run with: su -c 'sh install.sh'"
   exit 1
 fi
 
@@ -39,6 +38,9 @@ set_lava_owner() {
 sh -n "$SRC_SCRIPT"
 sh -n "$SRC_INIT"
 [ -f "$SRC_UNINSTALL" ] && sh -n "$SRC_UNINSTALL"
+
+# Enable overlayfs persistence so /etc/init.d/S99discord_timelapse survives reboots
+touch /oem/.debug
 
 mkdir -p "$CONF_DIR" "$KLIPPER_DIR" "/userdata" "/etc/init.d"
 set_lava_owner "$CONF_DIR"
@@ -75,15 +77,12 @@ fi
 
 if ! grep -Fq "[gcode_macro SEND_TIMELAPSE]" "$CUSTOM_CMD_CFG" 2>/dev/null; then
   if [ -s "$CUSTOM_CMD_CFG" ]; then
-    printf '
-' >> "$CUSTOM_CMD_CFG"
+    printf '\n' >> "$CUSTOM_CMD_CFG"
   fi
   {
-    printf '# BEGIN SNAPMAKER-U1-DISCORD-TIMELAPSE
-'
+    printf '# BEGIN SNAPMAKER-U1-DISCORD-TIMELAPSE\n'
     cat "$SRC_MACRO"
-    printf '# END SNAPMAKER-U1-DISCORD-TIMELAPSE
-'
+    printf '# END SNAPMAKER-U1-DISCORD-TIMELAPSE\n'
   } >> "$CUSTOM_CMD_CFG"
   echo "Added SEND_TIMELAPSE macro to $CUSTOM_CMD_CFG"
 else
@@ -95,4 +94,4 @@ set_lava_owner "$CUSTOM_CMD_CFG"
 
 "$INIT_DST" restart
 echo "Installed and started discord_timelapse."
-echo "Edit $CONF_DST (or open extended/discord_timelapse.conf in Fluidd) to configure WEBHOOK_URL."
+echo "Edit $CONF_DST (or open extended/discord_timelapse.conf in Fluidd) to set WEBHOOK_URL."
